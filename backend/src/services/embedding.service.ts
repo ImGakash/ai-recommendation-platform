@@ -77,33 +77,43 @@ export async function embedText(
   text: string,
   task: "retrieval.query" | "retrieval.passage" = "retrieval.query"
 ): Promise<number[]> {
-  if (process.env.EMBEDDING_API_URL && process.env.EMBEDDING_API_KEY) {
-    try {
-      const res = await fetch(process.env.EMBEDDING_API_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.EMBEDDING_API_KEY}`,
-        },
-        body: JSON.stringify({
-          input: [text],
-          model: process.env.EMBEDDING_MODEL || "jina-embeddings-v5-text-small",
-          task,
-          dimensions: EMBEDDING_DIM,
-          normalized: true,
-        }),
-      });
-      if (res.ok) {
-        const body = (await res.json()) as { data?: Array<{ embedding?: number[] }> };
-        const raw = body.data?.[0]?.embedding;
-        if (Array.isArray(raw) && raw.length >= EMBEDDING_DIM) {
-          return l2Normalize(raw.slice(0, EMBEDDING_DIM));
-        }
-      }
-    } catch {
-      // Fallback to local deterministic encoder if external provider is unreachable
+  if (process.env.PROVIDER_MODE !== "local" && process.env.EMBEDDING_API_URL) {
+    if (!process.env.EMBEDDING_API_KEY) {
+      throw new Error("EMBEDDING_API_URL is configured but EMBEDDING_API_KEY is missing");
     }
+    const model = process.env.EMBEDDING_MODEL || "jina-embeddings-v5-text-small";
+    console.info(`[embedding] Using external provider (${model})`);
+
+    const res = await fetch(process.env.EMBEDDING_API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.EMBEDDING_API_KEY}`,
+      },
+      body: JSON.stringify({
+        input: [text],
+        model,
+        task,
+        dimensions: EMBEDDING_DIM,
+        normalized: true,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Embedding provider error (${res.status}): ${errText}`);
+    }
+
+    const body = (await res.json()) as { data?: Array<{ embedding?: number[] }> };
+    const raw = body.data?.[0]?.embedding;
+    if (!Array.isArray(raw) || raw.length < EMBEDDING_DIM) {
+      throw new Error("Embedding provider returned invalid or undersized vector");
+    }
+
+    return l2Normalize(raw.slice(0, EMBEDDING_DIM));
   }
+
+  console.info("[embedding] Using local deterministic encoder");
 
   // Deterministic 384-dim local semantic encoder (zero external cost)
   const vec = new Array<number>(EMBEDDING_DIM).fill(0);

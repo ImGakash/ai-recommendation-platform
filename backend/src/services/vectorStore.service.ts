@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import prisma from "../lib/prisma";
 
 export const EMBEDDING_DIM = 384;
-export const DEFAULT_EMBEDDING_MODEL = "v4-text-384";
+export const DEFAULT_EMBEDDING_MODEL =
+  process.env.PROVIDER_MODE === "local" || !process.env.EMBEDDING_API_URL
+    ? "local-text-384"
+    : process.env.EMBEDDING_MODEL || "jina-embeddings-v5-text-small";
 
 function formatVectorLiteral(vector: number[]): string {
   if (vector.length !== EMBEDDING_DIM) {

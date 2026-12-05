@@ -11,69 +11,48 @@ import {
   upsertEntityEmbedding,
 } from "./vectorStore.service";
 
-function extractPngTextChunks(buf: Buffer): string {
-  // Parse PNG tEXt chunks (length[4] + "tEXt"[4] + data + crc[4])
-  if (buf.length < 16 || buf[0] !== 0x89 || buf[1] !== 0x50) return "";
-  const texts: string[] = [];
-  let offset = 8;
-  while (offset + 12 <= buf.length) {
-    const length = buf.readUInt32BE(offset);
-    const chunkType = buf.subarray(offset + 4, offset + 8).toString("ascii");
-    const dataStart = offset + 8;
-    const dataEnd = dataStart + length;
-    if (dataEnd + 4 > buf.length) break;
-    if (chunkType === "tEXt") {
-      const raw = buf.subarray(dataStart, dataEnd).toString("utf8").replace(/\0/g, " ");
-      texts.push(raw);
-    }
-    if (chunkType === "IEND") break;
-    offset = dataEnd + 4;
-  }
-  return texts.join(" ").trim();
-}
-
 export async function encodeImageToSharedSpace(
   buffer: Buffer,
   mimeType: string
 ): Promise<number[]> {
-  if (process.env.CLIP_API_URL && process.env.CLIP_API_KEY) {
-    try {
-      const dataUri = `data:${mimeType};base64,${buffer.toString("base64")}`;
-      const res = await fetch(process.env.CLIP_API_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.CLIP_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model: process.env.CLIP_MODEL || "jina-clip-v2",
-          dimensions: EMBEDDING_DIM,
-          normalized: true,
-          input: [{ image: dataUri }],
-        }),
-      });
-      if (res.ok) {
-        const body = (await res.json()) as {
-          embedding?: number[];
-          data?: Array<{ embedding?: number[] }>;
-        };
-        const raw = body.data?.[0]?.embedding ?? body.embedding;
-        if (Array.isArray(raw) && raw.length >= EMBEDDING_DIM) {
-          return raw.slice(0, EMBEDDING_DIM);
-        }
-      }
-    } catch {
-      // Fallback to local encoder if external provider is unreachable
+  if (process.env.PROVIDER_MODE !== "local" && process.env.CLIP_API_URL) {
+    if (!process.env.CLIP_API_KEY) {
+      throw new Error("CLIP_API_URL is configured but CLIP_API_KEY is missing");
     }
+    const model = process.env.CLIP_MODEL || "jina-clip-v2";
+    const dataUri = `data:${mimeType};base64,${buffer.toString("base64")}`;
+    const res = await fetch(process.env.CLIP_API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.CLIP_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model,
+        dimensions: EMBEDDING_DIM,
+        normalized: true,
+        input: [{ image: dataUri }],
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`CLIP provider error (${res.status}): ${errText}`);
+    }
+
+    const body = (await res.json()) as {
+      embedding?: number[];
+      data?: Array<{ embedding?: number[] }>;
+    };
+    const raw = body.data?.[0]?.embedding ?? body.embedding;
+    if (!Array.isArray(raw) || raw.length < EMBEDDING_DIM) {
+      throw new Error("CLIP provider returned invalid or undersized vector");
+    }
+
+    return raw.slice(0, EMBEDDING_DIM);
   }
 
-  // Local CLIP-aligned projection into the exact same 384-dim space as embedText
-  const embeddedCues = extractPngTextChunks(buffer);
-  if (embeddedCues.length > 0) {
-    return embedText(embeddedCues);
-  }
-
-  // Fallback visual-byte signature projection (deterministic 384-dim unit vector)
+  // Local deterministic visual-byte signature (only when CLIP_API_URL is unset or PROVIDER_MODE=local)
   const vec = new Array<number>(EMBEDDING_DIM).fill(0);
   const step = Math.max(1, Math.floor(buffer.length / EMBEDDING_DIM));
   for (let i = 0; i < EMBEDDING_DIM; i++) {
