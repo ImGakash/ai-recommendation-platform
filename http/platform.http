@@ -1,0 +1,77 @@
+@baseUrl = http://localhost:5000
+@secretKey = ak_live_seed_edtech_001
+@pubKey = pk_live_replace_me
+@userToken = replace_with_issued_user_token
+
+### Health & Metrics
+GET {{baseUrl}}/health
+
+###
+GET {{baseUrl}}/metrics
+
+### V2 Tenant Settings
+PUT {{baseUrl}}/tenant/settings
+Content-Type: application/json
+x-api-key: {{secretKey}}
+
+{
+  "halfLifeDays": 14,
+  "sessionHalfLifeMinutes": 30,
+  "eventWeights": { "view": 1, "click": 3, "save": 5, "purchase": 10, "search": 2 },
+  "rankingWeights": { "affinity": 0.5, "popularity": 0.2, "freshness": 0.2, "metadataMatch": 0.1 },
+  "blendingWeights": { "alpha": 0.25, "beta": 0.45, "gamma": 0.30 }
+}
+
+### V3 Contextual Recommendations
+POST {{baseUrl}}/recommendations
+Content-Type: application/json
+x-api-key: {{secretKey}}
+
+{
+  "userId": "userA",
+  "sessionId": "demo-session-1",
+  "surface": "home",
+  "currentEntityId": "k8s-course",
+  "limit": 5
+}
+
+### V4 Semantic Search (zero keyword overlap)
+POST {{baseUrl}}/search
+Content-Type: application/json
+x-api-key: {{secretKey}}
+
+{
+  "query": "container orchestration",
+  "limit": 5
+}
+
+### V4 Similar Entities
+GET {{baseUrl}}/entities/docker-course/similar?limit=5
+x-api-key: {{secretKey}}
+
+### V6 Issue Short-Lived User Token (for Publishable Key)
+POST {{baseUrl}}/auth/user-token
+Content-Type: application/json
+x-api-key: {{secretKey}}
+
+{
+  "userId": "userA",
+  "ttlSeconds": 900
+}
+
+### V6 Publishable Key + User Token Recommendations
+GET {{baseUrl}}/recommendations/userA?limit=5
+x-api-key: {{pubKey}}
+Authorization: Bearer {{userToken}}
+
+### V6 Analytics Overview & Experiments
+GET {{baseUrl}}/analytics/overview
+x-api-key: {{secretKey}}
+
+### V6 Compliance Export & Erasure
+GET {{baseUrl}}/compliance/users/userA/export
+x-api-key: {{secretKey}}
+
+###
+DELETE {{baseUrl}}/compliance/users/userA
+x-api-key: {{secretKey}}

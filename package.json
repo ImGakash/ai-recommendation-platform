@@ -1,0 +1,13 @@
+{
+  "name": "ai-platform",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "SDK"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=backend && npm run build --workspace=SDK",
+    "test": "npm test --workspace=backend"
+  }
+}

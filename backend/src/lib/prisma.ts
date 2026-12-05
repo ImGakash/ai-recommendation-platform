@@ -1,18 +1,28 @@
 import "dotenv/config";
+import fs from "node:fs";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { Pool } from "pg";
+import { Pool, type PoolConfig } from "pg";
 
-// Create the PostgreSQL connection pool using your .env DATABASE_URL
+function buildSslConfig(): PoolConfig["ssl"] {
+  const caCert = process.env.DATABASE_CA_CERT;
+  if (caCert) {
+    const ca = fs.existsSync(caCert) ? fs.readFileSync(caCert, "utf8") : caCert;
+    return { rejectUnauthorized: true, ca };
+  }
+
+  // Default to strict TLS verification; only allow opt-out when explicitly configured.
+  const rejectUnauthorized = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== "false";
+  return { rejectUnauthorized };
+}
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: buildSslConfig(),
+  max: 20,
 });
 
-// Pass the pool to the Prisma PostgreSQL adapter
 const adapter = new PrismaPg(pool);
-
-// Initialize PrismaClient with the driver adapter
 const prisma = new PrismaClient({ adapter });
 
 export default prisma;

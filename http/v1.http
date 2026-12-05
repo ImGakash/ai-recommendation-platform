@@ -1,0 +1,73 @@
+@baseUrl = http://localhost:5000
+@apiKey = ak_live_seed_edtech_001
+
+### 1. Health Check
+GET {{baseUrl}}/health
+
+### 2. Bulk Upsert Catalog Entities
+POST {{baseUrl}}/entities/bulk
+Content-Type: application/json
+x-api-key: {{apiKey}}
+
+{
+  "entities": [
+    {
+      "entityId": "docker-course",
+      "title": "Docker Mastery Course",
+      "category": "devops",
+      "metadata": { "level": "intermediate" }
+    },
+    {
+      "entityId": "k8s-course",
+      "title": "Kubernetes in Practice",
+      "category": "devops",
+      "metadata": { "level": "advanced" }
+    },
+    {
+      "entityId": "react-course",
+      "title": "Modern React Architecture",
+      "category": "frontend",
+      "metadata": { "level": "beginner" }
+    }
+  ]
+}
+
+### 3. List Entities (Paginated)
+GET {{baseUrl}}/entities?limit=10
+x-api-key: {{apiKey}}
+
+### 4. Track Behavior for User A (DevOps-focused)
+POST {{baseUrl}}/events
+Content-Type: application/json
+x-api-key: {{apiKey}}
+
+{
+  "userId": "userA",
+  "eventType": "purchase",
+  "entityId": "docker-course",
+  "category": "devops"
+}
+
+### 5. Track Behavior for User B (Frontend-focused)
+POST {{baseUrl}}/events
+Content-Type: application/json
+x-api-key: {{apiKey}}
+
+{
+  "userId": "userB",
+  "eventType": "save",
+  "entityId": "react-course",
+  "category": "frontend"
+}
+
+### 6. Inspect User Profile
+GET {{baseUrl}}/profiles/userA
+x-api-key: {{apiKey}}
+
+### 7. Fetch Recommendations for User A
+GET {{baseUrl}}/recommendations/userA?limit=10
+x-api-key: {{apiKey}}
+
+### 8. Fetch Recommendations for User B
+GET {{baseUrl}}/recommendations/userB?limit=10
+x-api-key: {{apiKey}}
