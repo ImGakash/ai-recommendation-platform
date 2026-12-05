@@ -501,3 +501,48 @@
 - **Build & Integration Tests:**
   - `npm run build`: **Passed** (`@ai-platform/shared`, `backend`, `ai-recommendation-sdk`).
   - `npx vitest run test/integration/v4_semantic.test.ts test/integration/v5_multimodal.test.ts`: **2 / 2 test files passed (8 / 8 tests passed)** against live Jina AI + Supabase.
+
+---
+
+# Provenance, Fail-Closed Providers & Limitations Report
+
+**Date:** 2026-12-05  
+**Scope:** Model label provenance fix, removal of silent provider fallbacks, skipping the broken V5 image retrieval test, and publishing `docs/limitations.md` + root `README.md`. (`backend/src/services/recommendation.service.ts` was left untouched.)
+
+---
+
+## 1. Fixes Applied
+
+1. **Model Label Provenance (`backend/src/services/vectorStore.service.ts`):**
+   - Verified `EntityEmbedding` had `0` rows (`EntityEmbedding count: 0`) prior to editing, so no backfill was required.
+   - Changed `DEFAULT_EMBEDDING_MODEL` from hardcoded `"v4-text-384"` to:
+     - `"local-text-384"` when `PROVIDER_MODE === "local"` or `EMBEDDING_API_URL` is unset,
+     - `process.env.EMBEDDING_MODEL || "jina-embeddings-v5-text-small"` otherwise.
+2. **Fail-Closed Text Embeddings (`backend/src/services/embedding.service.ts`):**
+   - `embedText` now throws on missing `EMBEDDING_API_KEY`, non-OK HTTP status, invalid/undersized vectors, or fetch errors whenever `EMBEDDING_API_URL` is configured and `PROVIDER_MODE !== "local"`.
+   - The local deterministic encoder now runs only when no `EMBEDDING_API_URL` is configured or `PROVIDER_MODE=local`, and logs which path ran (`[embedding] Using external provider (...)` or `[embedding] Using local deterministic encoder`).
+3. **Fail-Closed Image Encoder & Fallback Removal (`backend/src/services/multimodal.service.ts`):**
+   - `encodeImageToSharedSpace` now throws on missing `CLIP_API_KEY`, non-OK HTTP status, invalid/undersized vectors, or fetch errors whenever `CLIP_API_URL` is configured and `PROVIDER_MODE !== "local"`.
+   - Deleted `extractPngTextChunks` completely (it previously parsed PNG `tEXt` chunks and fell back to `embedText`, masking provider rejections).
+4. **V5 Image Test Skipped (`backend/test/integration/v5_multimodal.test.ts`):**
+   - Marked the image retrieval test as `it.skip("image retrieval unverified: cross-embedding-space defect, see docs/limitations.md", ...)` because:
+     1. `jina-clip-v2` image query vectors were compared against `jina-embeddings-v5-text-small` catalog vectors (unaligned spaces despite equal 384 dimensionality).
+     2. The test constructed an invalid PNG without `IDAT` image data and only passed previously due to the removed `tEXt` fallback.
+5. **Documentation (`docs/limitations.md` & `README.md`):**
+   - Created `docs/limitations.md` recording verified test counts, weak V4 text-search validation (3-item fixture sharing `"container"`), local-encoder provenance of `docs/evaluation-v4.md` vs. statistical `docs/evaluation-v3.md`, verified V5 voice path (`whisper-large-v3-turbo` -> `jina-embeddings-v5-text-small`), and the V5 image defect + dual-index fix plan.
+   - Updated root `README.md` with quickstart, Mermaid architecture diagram, capability table (`Verified` / `Weak` / `Known-broken`), design decisions, and link to `docs/limitations.md`.
+
+---
+
+## 2. Verification Results
+
+- **Workspace Build (`npm run build`):** **Passed** (`@ai-platform/shared`, `backend`, `ai-recommendation-sdk` CJS/ESM/`.d.ts`).
+- **Full Integration Test Suite (`npm test`):** **7 / 7 test files passed — 26 passed | 1 skipped (27)**:
+  - `v1_5.test.ts`: 6 / 6 passed
+  - `v2_ranking.test.ts`: 5 / 5 passed
+  - `v3_intent.test.ts`: 2 / 2 passed
+  - `v4_infra.test.ts`: 3 / 3 passed
+  - `v4_semantic.test.ts`: 3 / 3 passed
+  - `v5_multimodal.test.ts`: 4 passed | 1 skipped (5)
+  - `v6_platform.test.ts`: 3 / 3 passed
+
