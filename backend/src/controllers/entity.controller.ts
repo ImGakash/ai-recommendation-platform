@@ -1,43 +1,99 @@
-import { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import {
-  createEntity,
+  BulkEntitiesInputSchema,
+  EntityInputSchema,
+  PaginationQuerySchema,
+  RecommendationsQuerySchema,
+} from "@ai-platform/shared";
+import {
+  bulkUpsertEntities,
   getAllEntities,
+  upsertEntity,
 } from "../services/entity.service";
+import { findSimilarEntities } from "../services/search.service";
+import { AppError } from "../lib/errors";
 
-export async function addEntity(
-  req: Request,
-  res: Response
-) {
+export async function addEntity(req: Request, res: Response, next: NextFunction) {
   try {
-    const entity = await createEntity(req.body);
+    const tenantId = req.tenantId;
+    if (!tenantId) {
+      throw new AppError(401, "MISSING_TENANT", "Tenant context missing");
+    }
+
+    const input = EntityInputSchema.parse(req.body);
+    const entity = await upsertEntity(tenantId, input);
 
     res.status(201).json({
       success: true,
       data: entity,
     });
-
   } catch (err) {
-
-    console.error(err);
-
-    res.status(500).json({
-      success: false,
-      message: "Failed to create entity",
-    });
-
+    next(err);
   }
 }
 
-export async function fetchEntities(
+export async function bulkAddEntities(req: Request, res: Response, next: NextFunction) {
+  try {
+    const tenantId = req.tenantId;
+    if (!tenantId) {
+      throw new AppError(401, "MISSING_TENANT", "Tenant context missing");
+    }
+
+    const { entities } = BulkEntitiesInputSchema.parse(req.body);
+    const saved = await bulkUpsertEntities(tenantId, entities);
+
+    res.status(201).json({
+      success: true,
+      data: saved,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function fetchEntities(req: Request, res: Response, next: NextFunction) {
+  try {
+    const tenantId = req.tenantId;
+    if (!tenantId) {
+      throw new AppError(401, "MISSING_TENANT", "Tenant context missing");
+    }
+
+    const { limit, cursor } = PaginationQuerySchema.parse(req.query);
+    const result = await getAllEntities(tenantId, limit, cursor);
+
+    res.json({
+      success: true,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function fetchSimilarEntities(
   req: Request,
-  res: Response
+  res: Response,
+  next: NextFunction
 ) {
+  try {
+    const tenantId = req.tenantId;
+    if (!tenantId) {
+      throw new AppError(401, "MISSING_TENANT", "Tenant context missing");
+    }
 
-  const entities = await getAllEntities();
+    const { entityId } = req.params;
+    if (typeof entityId !== "string" || !entityId.trim()) {
+      throw new AppError(422, "VALIDATION_ERROR", "entityId parameter is required");
+    }
 
-  res.json({
-    success: true,
-    data: entities,
-  });
+    const { limit } = RecommendationsQuerySchema.parse(req.query);
+    const result = await findSimilarEntities(tenantId, entityId.trim(), limit);
 
+    res.json({
+      success: true,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
 }

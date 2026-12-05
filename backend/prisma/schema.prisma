@@ -1,5 +1,3 @@
-
-
 datasource db {
   provider = "postgresql"
 }
@@ -8,48 +6,242 @@ generator client {
   provider = "prisma-client-js"
 }
 
+model Tenant {
+  id                  String               @id @default(uuid())
+  name                String
+  apiKeyHash          String               @unique
+  publishableKeyHash  String?              @unique
+  tokenSecret         String               @default("")
+  settings            Json                 @default("{}")
+  createdAt           DateTime             @default(now())
+  events              Event[]
+  entities            Entity[]
+  profiles            Profile[]
+  recommendationLogs  RecommendationLog[]
+  sessions            Session[]
+  sessionProfiles     SessionProfile[]
+  entityCooccurrences EntityCooccurrence[]
+  categoryTransitions CategoryTransition[]
+  entityEmbeddings    EntityEmbedding[]
+  embeddingJobs       EmbeddingJob[]
+  userSemanticProfiles UserSemanticProfile[]
+  mediaAssets         MediaAsset[]
+  experiments         Experiment[]
+  auditLogs           AuditLog[]
+}
+
 model Event {
-  id         String   @id @default(uuid())
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  userId       String
+  sessionId    String?
+  eventType    String
+  entityId     String
+  category     String
+  dwellSeconds Float?
+  metadata     Json?
+  createdAt    DateTime @default(now())
 
-  userId     String
-  tenantId   String
-
-  eventType  String
-
-  entityId   String
-  category   String
-
-  metadata   Json?
-
-  createdAt  DateTime @default(now())
+  @@index([tenantId, userId, createdAt])
+  @@index([tenantId, entityId])
+  @@index([tenantId, sessionId, createdAt])
 }
 
 model Entity {
-  id          String   @id @default(uuid())
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id])
+  entityId        String
+  title           String
+  category        String
+  viewCount       Int      @default(0)
+  conversionCount Int      @default(0)
+  popularityScore Float    @default(0)
+  publishedAt     DateTime @default(now())
+  metadata        Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  tenantId    String
-
-  entityId    String   @unique
-
-  title       String
-
-  category    String
-
-  metadata    Json?
-
-  createdAt   DateTime @default(now())
+  @@unique([tenantId, entityId])
+  @@index([tenantId, category])
 }
 
 model Profile {
-  id         String   @id @default(uuid())
+  id          String   @id @default(uuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  userId      String
+  category    String
+  score       Float    @default(0)
+  eventCount  Int      @default(0)
+  lastEventAt DateTime @default(now())
+  decayedAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  userId     String
-
-  category   String
-  score      Int      @default(0)
-
-  updatedAt  DateTime @updatedAt
-
-  @@unique([userId, category])
+  @@unique([tenantId, userId, category])
+  @@index([tenantId, userId, score])
 }
 
+model Session {
+  id         String    @id @default(uuid())
+  tenantId   String
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  sessionId  String
+  userId     String
+  startedAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  closedAt   DateTime?
+
+  @@unique([tenantId, sessionId])
+  @@index([tenantId, userId, lastSeenAt])
+}
+
+model SessionProfile {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  sessionId String
+  category  String
+  score     Float    @default(0)
+  decayedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, sessionId, category])
+  @@index([tenantId, sessionId, score])
+}
+
+model EntityCooccurrence {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  entityIdA String
+  entityIdB String
+  count     Int
+  lift      Float
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, entityIdA, entityIdB])
+  @@index([tenantId, entityIdA, lift])
+}
+
+model CategoryTransition {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  fromCategory String
+  toCategory   String
+  count        Int
+  prob         Float
+  updatedAt    DateTime @updatedAt
+
+  @@unique([tenantId, fromCategory, toCategory])
+  @@index([tenantId, fromCategory, prob])
+}
+
+model RecommendationLog {
+  id               String   @id @default(uuid())
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id])
+  userId           String
+  entityId         String
+  score            Float
+  rank             Int
+  signals          Json
+  algorithmVersion String   @default("v6")
+  experimentId     String?
+  variant          String?
+  servedAt         DateTime @default(now())
+
+  @@index([tenantId, userId, servedAt])
+  @@index([tenantId, algorithmVersion, servedAt])
+}
+
+model Experiment {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  variants  Json
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, name])
+}
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  actorKeyType String
+  action       String
+  targetId     String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+model EntityEmbedding {
+  id         String                       @id @default(uuid())
+  tenantId   String
+  tenant     Tenant                       @relation(fields: [tenantId], references: [id])
+  entityId   String
+  model      String
+  dim        Int
+  sourceHash String
+  embedding  Unsupported("vector(384)")
+  embeddedAt DateTime                     @default(now())
+
+  @@unique([tenantId, entityId, model])
+  @@index([tenantId, model])
+}
+
+model EmbeddingJob {
+  id             String    @id @default(uuid())
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id])
+  type           String
+  payload        Json
+  status         String    @default("pending")
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(3)
+  lastError      String?
+  result         Json?
+  deadLetteredAt DateTime?
+  runAfter       DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, runAfter])
+  @@index([tenantId, status])
+}
+
+model MediaAsset {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  storageKey String
+  mimeType   String
+  sizeBytes  Int
+  modality   String
+  entityId   String?
+  createdAt  DateTime @default(now())
+
+  @@unique([tenantId, storageKey])
+  @@index([tenantId, createdAt])
+}
+
+model UserSemanticProfile {
+  id        String                       @id @default(uuid())
+  tenantId  String
+  tenant    Tenant                       @relation(fields: [tenantId], references: [id])
+  userId    String
+  model     String
+  dim       Int
+  centroid  Unsupported("vector(384)")
+  updatedAt DateTime                     @updatedAt
+
+  @@unique([tenantId, userId, model])
+  @@index([tenantId, userId])
+}
