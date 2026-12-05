@@ -44,3 +44,8 @@ prisma/dev.db-journal
 # Local multimodal storage
 .storage/
 **/backend/.storage/
+
+# Local reports (not pushed to GitHub)
+SDK/REPRT.MD
+REPRT.MD
+report.md
